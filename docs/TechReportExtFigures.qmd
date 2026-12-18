@@ -748,7 +748,7 @@ cat("</details>\n\n")
 ```
 
 ```{r pval resid logsrep_re, echo = FALSE, results = 'asis', warning = FALSE, message = FALSE}
-# Posterior P-value for residauls of logSREP_re by watershed area and latitude
+# Posterior P-value for residuals of logSREP_re by watershed area and latitude
 ```
 
 ### Posterior P-Values of logRS Residuals

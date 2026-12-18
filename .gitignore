@@ -831,3 +831,38 @@ DataOut/UpperSoGChinook_posteriorpredictive_Sept25_iter3.csv
 DataIn/SR stream and ocean type data table (Nov 2026)_summary table.xlsx
 DataIn/SRinput_ParkenNov2026_predictioninput.csv
 DataIn/SRinput_ParkenNov2026.csv
+docs/logRS_timenabundance.r
+archive/DataIn/Nanaimo_test.csv
+archive/DataIn/SBC CN SR info for Benchmark Calculations_24Jul19_watersheds.xlsx
+archive/DataIn/SRinputfile_parkenupdateaug26.csv
+archive/DataIn/WatershedArea_parkenupdateaug26.csv
+archive/DataIn/WCVIStocks_NanPunt.csv
+DataIn/caldat/Karluk_Chinook_SRFigure
+DataIn/caldat/Klamath_Chinook_SRFigure
+DataIn/Karluk_Chinook_SRFigure.png
+DataIn/Klamath_Chinook_SRFigure.png
+DataIn/Parken SR stream and ocean type data table (Nov 2026)_summary table.xlsx
+DataIn/SEPChinook_WA.csv
+DataIn/SR_NEPSrepo/SRinputfile_(CKP update Aug 2026)+(NEPS SR repo update Aug 2026).xlsx
+DataIn/SR_NEPSrepo/SRinputfile_dfocomp_08062024.csv
+DataIn/SR_NEPSrepo/SRinputfile_updateTK.csv
+DataIn/SR_NEPSrepo/SRinputfile_updateTK_dfocomp.csv
+DataIn/SRbenchmarks_ParkenNov2026.csv
+DataIn/UpperSoGChinook_FSAR/UpperSoGChinook_iter1.csv
+DataIn/UpperSoGChinook_FSAR/UpperSoGChinook_iter1_archive.csv
+DataIn/UpperSoGChinook_FSAR/UpperSoGChinook_iter2.csv
+DataIn/UpperSoGChinook_FSAR/UpperSoGChinook_iter3.csv
+DataIn/WA_dev/lux_torkitchingxllidandwatershed.xls
+DataIn/WA_dev/WA_master_TK_021924 +ch.xlsx
+DataIn/WA_dev/WA_master_TK_021924.xlsx
+DataIn/WA_dev/WA_master_TK_022324.xlsx
+DataIn/WA_dev/WA_WashingtonStreamsList.xlsx
+DataIn/WA_ParkenNov2026_predictioninput.csv
+DataOut/hyp_halfcauchy.rds
+DataOut/hyp_halfnorm.rds
+DataOut/hyp_unif.rds
+DataOut/Karluk_Chinook_SR.csv
+DataOut/Klamath_Chinook_SR.csv
+DataOut/SEPChinook_posteriorpredictive_hdi_Nov17.csv
+DataOut/SEPChinook_posteriorpredictive_Nov17.csv
+DataOut/UpperSoGChinook_posteriorpredictive_Dec17_iter1.csv

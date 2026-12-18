@@ -96,14 +96,19 @@ for (i in 1:dim(slogRS_pred)[1]){
                         sd = sqrt(1/stauobs[i, stk]))
 } 
 
+logRSresidual <- dat$logRS - derived_obj$deripost_summary$logRS_pred$Mean
+
 # Retrieve 9 samples out of the 10000 iterations
 nsim <- 9
+set.seed(1)
 draws <- sample(1:dim(slogRS_pred)[1], nsim)
 savedsims <- simlogRS[draws,] # [1:9,]
+ylim_shared <- range(dat$logRS) + c(-1, 1) * 0.25 * diff(range(dat$logRS))
 
 ppcheckdata0 <- data.frame(index = seq_along(dat$logRS), value = dat$logRS) # data.frame(dat$logRS)
 ppcheckplot0 <- ggplot(ppcheckdata0, aes(x = index, y = value)) + 
 	geom_point(alpha = 0.4) + 
+	# coord_cartesian(ylim = ylim_shared) +
 	ylab("") + 
 	xlab("") + 
 	theme_classic() + 
@@ -112,9 +117,10 @@ ppcheckplot0 <- ggplot(ppcheckdata0, aes(x = index, y = value)) +
 ppcheckdata <- lapply(1:9, function(i) data.frame())
 ppcheckplot <- c()
 for (i in 1:nsim){
-	ppcheckdata[[i]] <- data.frame(index = seq_along(simlogRS[i, ]), value = simlogRS[i, ]) # or just data.frame(simlogRS[i,])
+	ppcheckdata[[i]] <- data.frame(index = seq_along(savedsims[i, ]), value = savedsims[i, ]) # or just data.frame(simlogRS[i,])
 	ppcheckplot[[i]] <- ggplot(ppcheckdata[[i]], aes(x = index, y = value)) + 
 		geom_point(alpha = 0.4) + 
+		# coord_cartesian(ylim = ylim_shared) +
 		ylab("") + 
 		xlab("") + 
 		theme_classic() + 
@@ -136,14 +142,14 @@ do.call(grid.arrange, c(list(ppcheckplot0), ppcheckplot[1:nsim], ncol = 2,
 mean_simlogRS <- apply(simlogRS, 1, mean) # Mean of all simulated logRS
 mean_simlogRS <- data.frame(mean_simlogRS)
 
-hist(data.frame(mean_simlogRS), xlab = "Mean of Log(R/S)", 
-     main = "Visualization of Posterior Predictive P-Value")
-abline(v = mean(dat$logRS), col = "red", lwd = 3) # Mean of observed logRS
+# hist(data.frame(mean_simlogRS), xlab = "Mean of Log(R/S)", 
+     # main = "Visualization of Posterior Predictive P-Value")
+# abline(v = mean(dat$logRS), col = "red", lwd = 3) # Mean of observed logRS
 
 ggplot(mean_simlogRS, aes(x = mean_simlogRS)) + 
 	geom_density(fill = "grey") +
 	geom_vline(xintercept = mean(dat$logRS), color = "red", linetype = "dashed") + 
-	xlab("Mean of Simulated log(R/S)") + 
+	xlab("Mean of posterior predictive log(R/S)") + 
 	ylab("Density") + 
 	theme_classic()
 
@@ -151,6 +157,16 @@ pvalpp <- sum(mean_simlogRS > mean(dat$logRS))/length(mean_simlogRS) # Proportio
 print(paste0("Posterior Predictive P-Value = ", pvalpp))
   # A slightly higher bias than observed predictions
 
+mean_logRS <- apply(slogRS_pred, 2, mean) # (1) Mean logRS per draw, or (2) Mean logRS per population
+mean_logRS <- data.frame(mean_logRS)
+ggplot(mean_logRS, aes(x = mean_logRS)) + 
+	geom_density(fill = "grey", alpha = 0.5) +
+	geom_density(aes(x = dat$logRS, fill = "grey", alpha = 0.5)) + 
+	geom_vline(xintercept = mean(dat$logRS), color = "red", linetype = "dashed") + 
+	xlab("Mean of log(R/S)") + 
+	ylab("Density") + 
+	theme_classic() + 
+	theme(legend.position = "none")
 
 
 #### Posterior Predictive Distribution: logAlpha ####################################################################################################
@@ -188,18 +204,32 @@ ppalpha <- ggplot() +
   theme_classic() +
   theme(axis.text = element_text(size = 18), axis.title = element_text(size = 18)) +
   ylab("Density") +
-  xlab(TeX("Mean of uncentered $\\alpha$ Posterior Predictive Distribution (Stream and Ocean)")) + 
-  ggtitle("(A)")
+  xlab(TeX("Posterior Predictive Distribution of $\\alpha$")) + 
+  ggtitle("(c)")
 
 
 
 #### Pushforward (under prior predictive): logAlpha #################################################################################################
 ggplot() +
+  geom_density(aes(x = sAlpha0), # For a pushforward alpha?
+               fill = "grey", alpha = 0.4, color = "grey", linewidth = 1.2) +
+  theme_classic() +
+  labs(x = "Hierarchical Mean Alpha0 Prior Pushforward Distribution", y = "Density")
+
+ggplot() +
   geom_density(aes(x = sAlpha02), # For a pushforward alpha?
                fill = "grey", alpha = 0.4, color = "grey", linewidth = 1.2) +
   theme_classic() +
-  labs(x = "Hierarchical Mean logAlpha_LH Prior Pushforward Distribution", y = "Density")
+  labs(x = "Hierarchical Mean Alpha_LH Prior Pushforward Distribution", y = "Density")
+  
+# plot(density(rnorm(100000, 0.6, 0.45))) # The same thing but smoother
 
+  
+ggplot() + 
+  geom_density(aes(x = derived_obj$deripost_full$logAlpha), # For a pushforward alpha?
+               fill = "grey", alpha = 0.4, color = "grey", linewidth = 1.2) +
+  theme_classic() +
+  labs(x = "Hierarchical Mean Alpha_LH Prior Pushforward Distribution", y = "Density")
 
 
 # Posterior OR Prior Distribution ridge plot: logAlpha ##########################################################################
@@ -215,14 +245,15 @@ TypeLabels <- ifelse(lifehist$lh == 0, "S", "O")
 	alpharidgetable_long[, Type := TypeLabels[match(Stock, Stocknames)]]
 n_S <- sum(TypeLabels == "S")
 n_O <- sum(TypeLabels == "O")
+alpharidgetable_long[, WA := WAbase$WA[match(Stock, WAbase$Name)]]
 
 # pdf(here::here("DataOut/logalpha_ridgeplot.pdf"), width = 7, height = 7)
-ridge <- ggplot(alpharidgetable_long, aes(x = exp(Value), y = Stock, fill = interaction(Type, Stock))) +
+ridge <- ggplot(alpharidgetable_long, aes(x = exp(Value), y = fct_reorder(Stock, log(WA)), fill = interaction(Type, Stock))) + # fct_reorder(Stock, log(WA))
   geom_density_ridges(color = "gray20", alpha = 0.8, scale = 1.2) +
   theme_classic() +
   ylab("Synoptic Stock") + 
   xlab(TeX("$\\alpha$")) +
-  ggtitle("(B)") +
+  ggtitle("(d)") +
   theme(legend.position = "none") +
   theme(axis.text = element_text(size = 18), axis.title = element_text(size = 18)) +
   scale_fill_manual(values = c(
@@ -232,7 +263,6 @@ ridge <- ggplot(alpharidgetable_long, aes(x = exp(Value), y = Stock, fill = inte
                paste("O.", Stocknames[TypeLabels == "O"], sep = ""))
 		)
   )
- 
 # Figure 2:
 grid.arrange(ppalpha, ridge, nrow = 1)
 
@@ -251,7 +281,66 @@ grid.arrange(ppalpha, ridge, nrow = 1)
 	# Need b0, bWA, WA, and random effects
 	# Will get one for stream and one for ocean
 
+# logSMAX
+dfsmaxridge <- derived_obj$deripost_full$logSMAX[, 1:25]
+Stocknames <- WAbase$Name
+colnames(dfsmaxridge) <- Stocknames
+smaxridgetable <- as.data.table(dfsmaxridge)
+smaxridgetable_long <- melt(smaxridgetable, measure.vars = Stocknames,
+                variable.name = "Stock", value.name = "Value")
+smaxridgetable_long <- as.data.table(smaxridgetable_long)
+TypeLabels <- ifelse(lifehist$lh == 0, "S", "O")
+	smaxridgetable_long[, Type := TypeLabels[match(Stock, Stocknames)]]
+n_S <- sum(TypeLabels == "S")
+n_O <- sum(TypeLabels == "O")
+smaxridgetable_long[, WA := WAbase$WA[match(Stock, WAbase$Name)]]
 
+ggplot(smaxridgetable_long, aes(x = Value, y = fct_reorder(Stock, log(WA)), fill = interaction(Type, Stock))) + # fct_reorder(Stock, log(WA))
+  geom_density_ridges(color = "gray20", alpha = 0.8, scale = 1.2) +
+  theme_classic() +
+  ylab("Synoptic Stock") + 
+  xlab(TeX("$log(S_{MAX})$")) +
+  theme(legend.position = "none") +
+  theme(axis.text = element_text(size = 18), axis.title = element_text(size = 18)) +
+  scale_fill_manual(values = c(
+      setNames(colorRampPalette(c("#a8e6a3", "#0b6e0b"))(n_S),
+               paste("S.", Stocknames[TypeLabels == "S"], sep = "")),
+      setNames(colorRampPalette(c("#a3d5ff", "#084a8b"))(n_O),
+               paste("O.", Stocknames[TypeLabels == "O"], sep = ""))
+		)
+)
+
+# POOLED LIFE histories
+prior_type_overlay <- function(prior_mat, xlab) {
+  TypeLabels <- ifelse(lifehist$lh == 0, "Stream-type", "Ocean-type")
+  prior_long <- data.table(
+    Value = as.vector(prior_mat[, 1:25]),
+    Type  = rep(TypeLabels, each = nrow(prior_mat)))
+  cols <- c("Stream-type" = "#3f9b3a", "Ocean-type" = "#2f78c0")
+
+  ggplot(prior_long, aes(x = Value, fill = Type, colour = Type)) +
+    geom_density(alpha = 0.45, linewidth = 0.8) +
+    scale_fill_manual(values = cols) + scale_colour_manual(values = cols) +
+    theme_classic() + xlab(xlab) + ylab("Density") +
+    theme(legend.title = element_blank(), legend.position = "top",
+          legend.text = element_text(size = 16),
+          axis.text = element_text(size = 18), axis.title = element_text(size = 18))
+}
+
+priorsmax <- prior_type_overlay(derived_obj$deripost_full$logSMAX,  TeX("$log(S_{MAX})$"))
+prioralpha <- prior_type_overlay(derived_obj$deripost_full$logAlpha, TeX("$log(\\alpha)$"))
+
+library(patchwork)
+fmt <- theme(legend.position = "right", legend.direction = "vertical",
+             plot.tag = element_text(size = 16, face = "plain"))
+prioralpha <- prioralpha + fmt
+priorsmax  <- priorsmax  + fmt
+
+combined <- (prioralpha + priorsmax) +
+  plot_layout(guides = "collect") +
+  plot_annotation(tag_levels = "a", tag_prefix = "(", tag_suffix = ")")
+
+combined
 
 # Running Instructions ###################################################################################################
 		# The below approach to prior pushforward testing must be run before MCMC
@@ -362,7 +451,7 @@ b0dist <- ggplot() +
   theme(axis.text = element_text(size = 18), axis.title = element_text(size = 18)) +
   xlab(TeX("$b_{0}$")) + 
   ylab("Density") + 
-  ggtitle("(A)")
+  ggtitle("(a)")
 # dev.off()
 
 # pdf(here::here("DataOut/bWA_posteriordensity.pdf"), width = 7, height = 7)
@@ -375,57 +464,10 @@ bWAdist <- ggplot() +
   theme(axis.text = element_text(size = 18), axis.title = element_text(size = 18)) +
   xlab(TeX("$b_{WA}$")) + 
   ylab("Density") + 
-  ggtitle("(B)")
+  ggtitle("(b)")
 # dev.off()
 
 grid.arrange(b0dist, bWAdist, nrow = 1)
-
-
-#### Plot SR Relationship Curves - based on SREP ####################################################################################################################
-lineSREPdraws <- dsrep$deripost_full$SREP # 10000, 25
-lineAlphadraws <- exp(dsrep$deripost_full$logAlpha) # 10000, 25
-# SSdraws <- matrix(NA, nrow = 10000, ncol = 100) # this needs to be 10,000 by 100?
-# RRdraws <- matrix(NA, nrow = 10000, ncol = 100)
-# RRmedian <- lineAlphamedian <- lineSREPmedian <- SSmedian <- NA
-
-rowsample <- sample(1:10000, 1000)
-
-lineSREPdraws <- dsrep$deripost_full$SREP # 10000, 25
-lineAlphadraws <- exp(dsrep$deripost_full$logAlpha) # 10000, 25
-rowsample <- sample(1:10000, 100) # 1:10000, 1000
-
-Smsylines <- dsrep$deripost_summary$SMSY_r$Median
-
-par(mfrow = c(5, 5), mar = c(2, 2, 1, 0.1) + 0.1, oma = c(3, 3, 1, 1))
-
-for (i in 1:25) {
-  stock_name <- unique(srdat$Name)[i]
-  spawners   <- srdat$Sp[srdat$Name == stock_name]
-  recruits   <- srdat$Rec[srdat$Name == stock_name]
-  Smax       <- max(spawners)
-
-  SSseq <- seq(Smax/100, Smax, length.out = 100)
-  alpha_draws <- lineAlphadraws[, i]
-  srep_draws  <- lineSREPdraws[, i]
-
-  SSmat <- matrix(SSseq, nrow = 10000, ncol = 100, byrow = TRUE)
-  
-  # RRmat <- SSmat * alpha_draws^(1 - SSmat / srep_draws)
-  RRmat <- SSmat * exp(alpha_draws*(1 - SSmat / srep_draws))
-
-  # RRmed <- SSseq * median(alpha_draws)^(1 - SSseq / median(srep_draws))
-  RRmed <- SSseq * exp(median(alpha_draws)*(1 - SSseq / median(srep_draws)))
-
-  plot(spawners, recruits, xlim = c(0, Smax + Smax/10), ylim = c(0, max(recruits)))
-  abline(v = Smsylines[i], col = 'red', lty = 'dashed')
-  mtext(stock_name, side = 3, cex = 0.8)
-  matlines(t(SSmat[rowsample, ]), t(RRmat[rowsample, ]),
-           col = rgb(0, 0, 0, 0.1), lty = 1)
-  lines(SSseq, RRmed, col = "red", lwd = 2)
-}
-
-mtext("Spawners", side = 1, line = 1, outer = TRUE, cex = 1.3)
-mtext("Recruitment", side = 2, line = 1, outer = TRUE, cex = 1.3)
 
 
 
@@ -443,13 +485,15 @@ lineAlphadraws <- exp(dsmax$deripost_full$logAlpha) # 10000, 25
 rowsample <- sample(1:10000, 100) # 1:10000, 1000
 
 Smsylines <- dsmax$deripost_summary$SMSY_r$Median
+# ParkenSMSYline <- 
+# LiermannSMSYline <- 
 
 # plotdims <- dev.size()
 # pdf(here::here("DataOut/SRcurve_smaxmodel.pdf"), width = plotdims[1], height = plotdims[2])
-par(mfrow = c(5, 5), mar = c(2, 2, 1, 0.1) + 0.1, oma = c(3, 3, 1, 1))
+par(mfrow = c(8, 5), mar = c(2, 2, 1, 0.1) + 0.1, oma = c(3, 3, 1, 1))
 
 # FOR CONDITIONAL POSTERIOR
-for (i in 1:25) {
+for (i in 1:38) {
   stock_name <- unique(srdat$Name)[i]
   spawners   <- srdat$Sp[srdat$Name == stock_name]
   recruits   <- srdat$Rec[srdat$Name == stock_name]
@@ -467,10 +511,12 @@ for (i in 1:25) {
   RRmed <- SSseq * exp(median(logalpha_draws) - SSseq / median(smax_draws))
 
   plot(spawners, recruits, xlim = c(0, Smax + Smax/10), ylim = c(0, max(recruits)))
-  abline(v = Smsylines[i], col = 'red', lty = 'dashed')
+  abline(v = Smsylines[i], col = 'red', lty = 'dashed', lwd = 2) # IWAM SMSY
+  # abline(v = Parkentable1$Smsy[i], col = 'black', lty = 'dashed', lwd = 2) # Parken et al. 2006 SMSY
+  # abline(v = LiermannTable1$SMSY_posterior_median[i], col = 'forestgreen', lty = 'dashed', lwd = 2) # Liermann et al. 2010 SMSY
   mtext(stock_name, side = 3, cex = 0.8)
-  matlines(t(SSmat[rowsample, ]), t(RRmat[rowsample, ]), 
-           col = rgb(0, 0, 0, 0.1), lty = 1) # 
+  # matlines(t(SSmat[rowsample, ]), t(RRmat[rowsample, ]), 
+           # col = rgb(0, 0, 0, 0.1), lty = 1) # 
   lines(SSseq, RRmed, col = "red", lwd = 2)
 }
 
@@ -680,6 +726,9 @@ mtext("Autocorrelation", side = 2, line = 1, outer = TRUE, cex = 1.3)
 # Prepare/load datasets for plotting #
 ParkenCaseStudy <- read.csv(here::here("DataIn/Parken_evalstocks.csv")) # Case study stocks
 Brownwcvi <- read.csv(here::here("DataIn/WCVI_bootstrappedbench_Brown.csv"))
+Parkentable1 <- read.csv(here::here("DataIn/Parken_Table1n2.csv"))
+LiermannTable1 <- read.csv(here::here("DataIn/Liermann_Table1.csv"))
+LiermannTable1 <- LiermannTable1[match(WAbase$Name, LiermannTable1$Population), ]
 
 # dpars_srep <- dsrep$deripost_summary
 dpars_smax <- dsmax$deripost_summary
@@ -694,22 +743,22 @@ targets <- WAin |>
 targets1_srep <- cbind(targets, dsrep$deripost_summary$SMSY_pp) |> 
   rename("SMSY_mean" = Mean, "SMSY_median" = Median,
     "SMSY_LQ_025" = LQ_025, "SMSY_UQ_975" = UQ_975, "SMSY_Stocknum" = Stock,
-    "SMSY_Mode" = PosteriorMode)
+    "SMSY_Mode" = PosteriorMode, "SMSY_hdilwr" = hdi_lwr, "SMSY_hdiupr" = hdi_upr)
   # SGEN ESTIMATE for TARGET STOCKS
 targets2_srep <- cbind(targets1_srep, dsrep$deripost_summary$SGEN_pp) |> 
   rename("SGEN_mean" = Mean, "SGEN_median" = Median,
     "SGEN_LQ_025" = LQ_025, "SGEN_UQ_975" = UQ_975, "SGEN_Stocknum" = Stock,
-    "SGEN_Mode" = PosteriorMode)
+    "SGEN_Mode" = PosteriorMode, "SGEN_hdilwr" = hdi_lwr, "SGEN_hdiupr" = hdi_upr)
   # Marginal Mean for SREP (E) for TARGET STOCKS
 targets3_srep <- cbind(targets2_srep, dsrep$deripost_summary$SREP_tar_pp) |> 
   rename("SREP_tar_pp_mean" = Mean, "SREP_tar_pp_median" = Median,
     "SREP_tar_pp_LQ_025" = LQ_025, "SREP_tar_pp_UQ_975" = UQ_975, "SREP_tar_pp_Stocknum" = Stock,
-    "SREP_tar_pp_Mode" = PosteriorMode)
+    "SREP_tar_pp_Mode" = PosteriorMode, "SREP_pp_hdilwr" = hdi_lwr, "SREP_pp_hdiupr" = hdi_upr)
   # SREP ESTIMATE FOR TARGET STOCKS
 targetsAll_srep <- cbind(targets3_srep, dsrep$deripost_summary$SREP_tar) |> 
   rename("SREP_tar_mean" = Mean, "SREP_tar_median" = Median,
     "SREP_tar_LQ_025" = LQ_025, "SREP_tar_UQ_975" = UQ_975, "SREP_tar_Stocknum" = Stock,
-    "SREP_tar_Mode" = PosteriorMode)
+    "SREP_tar_Mode" = PosteriorMode, "SREP_hdilwr" = hdi_lwr, "SREP_hdiupr" = hdi_upr)
 
 
 #### SMAX MODEL RESULTS ####
@@ -717,27 +766,27 @@ targetsAll_srep <- cbind(targets3_srep, dsrep$deripost_summary$SREP_tar) |>
 targets1_smax <- cbind(targets, dsmax$deripost_summary$SMSY_pp) |> 
   rename("SMSY_mean" = Mean, "SMSY_median" = Median,
     "SMSY_LQ_025" = LQ_025, "SMSY_UQ_975" = UQ_975, "SMSY_Stocknum" = Stock,
-    "SMSY_Mode" = PosteriorMode)
+    "SMSY_Mode" = PosteriorMode, "SMSY_hdilwr" = hdi_lwr, "SMSY_hdiupr" = hdi_upr)
   # SGEN ESTIMATE for TARGET STOCKS
 targets2_smax <- cbind(targets1_smax, dsmax$deripost_summary$SGEN_pp) |> 
   rename("SGEN_mean" = Mean, "SGEN_median" = Median,
     "SGEN_LQ_025" = LQ_025, "SGEN_UQ_975" = UQ_975, "SGEN_Stocknum" = Stock,
-    "SGEN_Mode" = PosteriorMode)
+    "SGEN_Mode" = PosteriorMode, "SGEN_hdilwr" = hdi_lwr, "SGEN_hdiupr" = hdi_upr)
   # Marginal Mean for SREP (E) for TARGET STOCKS
 targets3_smax <- cbind(targets2_smax, dsmax$deripost_summary$SREP_pp) |> 
   rename("SREP_tar_pp_mean" = Mean, "SREP_tar_pp_median" = Median,
     "SREP_tar_pp_LQ_025" = LQ_025, "SREP_tar_pp_UQ_975" = UQ_975, "SREP_tar_pp_Stocknum" = Stock,
-    "SREP_tar_pp_Mode" = PosteriorMode)
+    "SREP_tar_pp_Mode" = PosteriorMode, "SREP_pp_hdilwr" = hdi_lwr, "SREP_pp_hdiupr" = hdi_upr)
   # SREP ESTIMATE FOR TARGET STOCKS
 targetsAll_smax <- cbind(targets3_smax, dsmax$deripost_summary$SREP) |> 
   rename("SREP_tar_mean" = Mean, "SREP_tar_median" = Median,
     "SREP_tar_LQ_025" = LQ_025, "SREP_tar_UQ_975" = UQ_975, "SREP_tar_Stocknum" = Stock,
-    "SREP_tar_Mode" = PosteriorMode)
+    "SREP_tar_Mode" = PosteriorMode, "SREP_hdilwr" = hdi_lwr, "SREP_hdiupr" = hdi_upr)
   # SMAX ESTIMATE FOR TARGET STOCKS
 targetsAll_smax <- cbind(targetsAll_smax, dsmax$deripost_summary$SMAX_tar_pp) |> 
   rename("SMAX_tar_mean" = Mean, "SMAX_tar_median" = Median,
     "SMAX_tar_LQ_025" = LQ_025, "SMAX_tar_UQ_975" = UQ_975, "SMAX_tar_Stocknum" = Stock,
-    "SMAX_tar_Mode" = PosteriorMode)
+    "SMAX_tar_Mode" = PosteriorMode, "SMAX_hdilwr" = hdi_lwr, "SMAX_hdiupr" = hdi_upr)
 
 
 	# SMSY, SGEN, and SREP from bootstrapping
@@ -824,9 +873,9 @@ ggplot() +
   
   # PARKEN CASE STUDY STOCKS
   geom_errorbar(data = parken, aes(x = fct_reorder(Stock, log(WA)), y = SREPp, ymax = SREPp_95, ymin = SREPp_5,
-                                    color = "Parken",
+                                    color = "Parken et al. (2006)",
                                     width=.1)) +
-  geom_point(data = parken, aes(x = fct_reorder(Stock, log(WA)), y = SREPp, color = "Parken", shape = as.factor(lh)), size = 4) +
+  geom_point(data = parken, aes(x = fct_reorder(Stock, log(WA)), y = SREPp, color = "Parken et al. (2006)", shape = as.factor(lh)), size = 4) +
   
   # PARKEN Update
   # geom_point(data = Parkenupdate, aes(x = fct_reorder(Name, log(WA)), y = Srep, color = "Parken", shape = as.factor(lh)), size = 4) + 
@@ -842,6 +891,15 @@ ggplot() +
   geom_point(data = targetsAll_smax,
              position = position_nudge(+0.1),
              aes(x = fct_reorder(Stock_name, log(WA)), y = SREP_tar_pp_median, color = "IWAM Posterior Predictive", shape = as.factor(lh)), size = 4) +
+
+  # HDI of above
+  # geom_errorbar(data = targetsAll_smax, aes(x = fct_reorder(Stock_name, log(WA)),
+                                     # y = SREP_tar_pp_median,
+                                     # ymax = SREP_pp_hdiupr, 
+                                     # ymin = SREP_pp_hdilwr,
+                                 # color = "IWAM Posterior Predictive HDI",
+                                 # width=.1),
+                # position = position_nudge(+0.1)) +
 
   # MODEL Bootstraps - Original Brown et al. METHOD
   # geom_errorbar(data = targetsAll_smax, aes(x = fct_reorder(Stock_name, log(WA.x)),
@@ -906,19 +964,21 @@ ggplot() +
 		legend.text = element_text(size = 10)) +
   scale_shape_manual(name = "Life History Type", labels = c("Stream", "Ocean"), values = c(19, 1)) + 
   scale_color_manual(name='IWAM Model Source',
-                    breaks=c('Parken',
+                    breaks=c('Parken et al. (2006)',
                             # 'RTMB MLE',
 							'IWAM',
                             'Liermann MCMC Cond.',
                             'IWAM Posterior Predictive',
+							'IWAM Posterior Predictive HDI',
 							'Liermann SREP PP',
 							'IWAM Bootstrap (Original)',
 							'IWAM Bootstrap'),
-                    values=c('Parken' = "black",
+                    values=c('Parken et al. (2006)' = "black",
                             # 'RTMB MLE' = "orange",
 							'IWAM' = 'orange',
                             'Liermann MCMC Cond.' = "forestgreen",
                             'IWAM Posterior Predictive' = "skyblue",
+							'IWAM Posterior Predictive HDI' = "orange",
 							'Liermann SREP PP' = 'skyblue',
 							'IWAM Bootstrap (Original)' = 'orange',
 							'IWAM Bootstrap' = 'royalblue'))
@@ -982,9 +1042,9 @@ ggplot() +
   
   # PARKEN CASE STUDY STOCKS
   geom_errorbar(data = parken, aes(x = fct_reorder(Stock, log(WA)), y = SMSYp, ymax = SMSYp_95, ymin = SMSYp_5,
-                                    color = "Parken",
+                                    color = "Parken et al. (2006)",
                                     width=.1)) +
-  geom_point(data = parken, aes(x = fct_reorder(Stock, log(WA)), y = SMSYp, color = "Parken", shape = as.factor(lh)), size = 4) +
+  geom_point(data = parken, aes(x = fct_reorder(Stock, log(WA)), y = SMSYp, color = "Parken et al. (2006)", shape = as.factor(lh)), size = 4) +
   
   # PARKEN Update
   # geom_point(data = Parkenupdate, aes(x = fct_reorder(Name, log(WA)), y = Smsy, color = "Parken", shape = as.factor(lh)), size = 4) + 
@@ -1024,7 +1084,16 @@ ggplot() +
   geom_point(data = targetsAll_smax,
             position = position_nudge(+0.1), size = 4,
             aes(x = fct_reorder(Stock_name, log(WA)), y = SMSY_median, color = "IWAM Posterior Predictive", shape = as.factor(lh))) +
-  
+
+  # Hdi of above
+  # geom_errorbar(data = targetsAll_smax, aes(x = fct_reorder(Stock_name, log(WA)),
+                                     # y = SMSY_median,
+                                     # ymax = SMSY_hdiupr, 
+                                     # ymin = SMSY_hdilwr,
+                                 # color = "IWAM Posterior Predictive HDI",
+                                 # width=.1),
+                # position = position_nudge(+0.1)) +
+				
   # SMSY BOOTSTRAPS FROM SMAX MODEL ~N(1, 0.3)
   # geom_errorbar(data = targetsAll_smax, aes(x = fct_reorder(Stock_name, log(WA.x)), # Bootstrap
                                      # y = Value_SMSY,
@@ -1101,22 +1170,24 @@ ggplot() +
 		legend.text = element_text(size = 10)) +
   scale_shape_manual(name = "Life History Type", labels = c("Stream", "Ocean"), values = c(19, 1)) + 
   scale_color_manual(name='IWAM Model Source',
-                    breaks=c('Parken',
+                    breaks=c('Parken et al. (2006)',
                             'Liermann MCMC Cond.',
                             'Liermann MCMC Marg.',
 							'Liermann SREP PP',
 							'Liermann SREP Bootstrap',
 							'Brown et al. (2026)',
 							'IWAM Posterior Predictive',
+							'IWAM Posterior Predictive HDI',
 							'IWAM Alt. Assumption ~ N(1, 0.3)',
 							'IWAM Bootstrap ~ N(1, 0.5)'),
-                    values=c('Parken' = "black",
+                    values=c('Parken et al. (2006)' = "black",
                             'Liermann MCMC Cond.' = "skyblue",
                             'Liermann MCMC Marg.' = "royalblue",
 							'Liermann SREP PP' = 'skyblue',
 							'Liermann SREP Bootstrap' = 'royalblue',
 							'Brown et al. (2026)' = 'orange',
 							'IWAM Posterior Predictive' = 'skyblue',
+							'IWAM Posterior Predictive HDI' = "orange",
 							'IWAM Alt. Assumption ~ N(1, 0.3)' = 'royalblue', # IWAM Bootstrap ~ N(1, 0.3)
 							'IWAM Bootstrap ~ N(1, 0.5)' = 'black'))
 # dev.off()
@@ -1653,10 +1724,11 @@ ggplot() +
                                        # width=.1),
 # ) +
   geom_point(data = Parkentable1,
-             aes(x = fct_reorder(Stock, log(WA)), y = Srep, color = "Parken Table 1", shape = as.factor(lh)), size = 4) +
+             aes(x = fct_reorder(Stock, log(WA)), y = Srep, color = "Parken et al. (2006)", shape = as.factor(lh)), size = 4) +
   
-  geom_point(data = Parkenupdate_short,
-             aes(x = fct_reorder(Name, log(WA)), y = Srep, color = "Parken Update", shape = as.factor(lh)), position = position_nudge(+0.2), size = 4) +
+  # geom_point(data = Parkenupdate_short,
+             # aes(x = fct_reorder(Name, log(WA)), y = Srep, color = "Parken Update", shape = as.factor(lh)), position = position_nudge(+0.2), size = 4) +
+
   # geom_errorbar(data = targetsyn_srep, aes(x = fct_reorder(Stock_name, log(WA)),
                                      # y = SREP_median,
                                      # ymax = SREP_UQ_975, 
@@ -1704,7 +1776,7 @@ ggplot() +
 		legend.text = element_text(size = 10)) +
   scale_shape_manual(name = "Life History Type", labels = c("Stream", "Ocean"), values = c(19, 1)) + 
   scale_color_manual(name='Model',
-                     breaks=c('Parken Table 1',
+                     breaks=c('Parken et al. (2006)',
 							  'Parken Update',
                               # 'RTMB MLE',
 							  'IWAM',
@@ -1712,7 +1784,7 @@ ggplot() +
 							  'IWAM Posterior',
                               'Liermann MCMC Marg.',
 							  'Liermann Bootstrap'),
-                     values=c('Parken Table 1' = "grey",
+                     values=c('Parken et al. (2006)' = "black",
 							  'Parken Update' = "black",
                               # 'RTMB MLE' = "orange",
 							  'IWAM' = 'orange',
@@ -1732,10 +1804,11 @@ ggplot() +
                                        # width=.1),
 # ) +
   geom_point(data = Parkentable1,
-             aes(x = fct_reorder(Stock, log(WA)), y = SMAX, color = "Parken Table 1", shape = as.factor(lh)), size = 4) +
+             aes(x = fct_reorder(Stock, log(WA)), y = Smax, color = "Parken et al. (2006)", shape = as.factor(lh)), size = 4) +
 
-  geom_point(data = Parkenupdate_short,
-             aes(x = fct_reorder(Name, log(WA)), y = 1/Beta, color = "Parken Update", shape = as.factor(lh)), position = position_nudge(+0.2), size = 4) +
+  # geom_point(data = Parkenupdate_short,
+             # aes(x = fct_reorder(Name, log(WA)), y = 1/Beta, color = "Parken Update", shape = as.factor(lh)), position = position_nudge(+0.2), size = 4) +
+			 
   # geom_errorbar(data = targetsyn_srep, aes(x = fct_reorder(Stock_name, log(WA)),
                                      # y = SMAX_median,
                                      # ymax = SMAX_UQ_975, 
@@ -1783,7 +1856,7 @@ ggplot() +
 		legend.text = element_text(size = 10)) +
   scale_shape_manual(name = "Life History Type", labels = c("Stream", "Ocean"), values = c(19, 1)) + 
   scale_color_manual(name='Model',
-                     breaks=c('Parken Table 1',
+                     breaks=c('Parken et al. (2006)',
 							  'Parken Update',
                               # 'RTMB MLE',
 							  'IWAM',
@@ -1791,7 +1864,7 @@ ggplot() +
 							  'IWAM Posterior',
                               'Liermann MCMC Marg.',
 							  'Liermann Bootstrap'),
-                     values=c('Parken Table 1' = "grey",
+                     values=c('Parken et al. (2006)' = "black",
 							  'Parken Update' = "black",
                               # 'RTMB MLE' = "orange",
 							  'IWAM' = 'orange',
@@ -1810,10 +1883,15 @@ ggplot() +
                                        # width=.1),
 # ) +
   geom_point(data = Parkentable1,
-             aes(x = fct_reorder(Stock, log(WA)), y = Smsy, color = "Parken Table 1", shape = as.factor(lh)), size = 4,) +
+             aes(x = fct_reorder(Stock, log(WA)), y = Smsy, color = "Parken et al. (2006)", shape = as.factor(lh)), size = 4,) +
   
-  geom_point(data = Parkenupdate_short,
-             aes(x = fct_reorder(Name, log(WA)), y = Smsy, color = "Parken Update", shape = as.factor(lh)), size = 4, position = position_nudge(+0.2)) +
+  # geom_point(data = Parkenupdate_short,
+             # aes(x = fct_reorder(Name, log(WA)), y = Smsy, color = "Parken Update", shape = as.factor(lh)), size = 4, position = position_nudge(+0.2)) +
+			 
+  geom_point(data = LiermannTable1,
+             aes(x = fct_reorder(Population, log(WA)), y = SMSY_posterior_median, color = "Liermann et al. (2010)", shape = as.factor(lh)), size = 4,
+			 position = position_nudge(+0.2)) +
+			 
   # geom_errorbar(data = targetsyn_srep, aes(x = fct_reorder(Stock_name, log(WA)),
                                      # y = SMAX_median,
                                      # ymax = SMAX_UQ_975, 
@@ -1861,15 +1939,17 @@ ggplot() +
 		legend.text = element_text(size = 10)) +
   scale_shape_manual(name = "Life History Type", labels = c("Stream", "Ocean"), values = c(19, 1)) + 
   scale_color_manual(name='Model',
-                     breaks=c('Parken Table 1',
+                     breaks=c('Parken et al. (2006)',
 							  'Parken Update',
+							  'Liermann et al. (2010)',
 							  'IWAM',
                               'Liermann MCMC Cond. (SREP)',
 							  'IWAM Posterior',
                               'Liermann MCMC Marg.',
 							  'Liermann Bootstrap'),
-                     values=c('Parken Table 1' = "grey",
+                     values=c('Parken et al. (2006)' = "black",
 							  'Parken Update' = "black",
+							  'Liermann et al. (2010)' = 'forestgreen',
 							  'IWAM' = 'orange',
                               'Liermann MCMC Cond. (SREP)' = "forestgreen",
 							  'IWAM Posterior' = "skyblue",
@@ -1936,11 +2016,13 @@ logwaregSMAX <- ggplot(data = baselinescatter, aes(x = WAbaseshifted, y = log(SM
 	geom_line(data = posteriorline, aes(x = lineWA, y = median_ocean_line), color = "skyblue", linewidth = 1, linetype = "dashed") +
 	geom_ribbon(data = posteriorline, aes(x = lineWA, ymin = lower_stream_line, ymax = upper_stream_line), fill = "forestgreen", alpha = 0.3, inherit.aes = FALSE) + 
 	geom_ribbon(data = posteriorline, aes(x = lineWA, ymin = lower_ocean_line, ymax = upper_ocean_line), fill = "skyblue", alpha = 0.3, inherit.aes = FALSE) + 
+	
 	# PARKEN
-	geom_abline(slope = 0.556, intercept = 8.9811, colour = "black", linewidth = 1) + # SMAX stream-type parken Updated
-	geom_abline(slope = 0.7117, intercept = 9.458, colour = "black", linetype = "dashed", linewidth = 1) + # SMAX ocean-type parken Updated
-	# geom_abline(slope = 0.6317, intercept = 8.1312, colour = "grey", linewidth = 1) + # SMSY stream-type parken Updated
-	# geom_abline(slope = 0.6901, intercept = 9.0109, colour = "grey", linetype = "dashed", linewidth = 1) + # SMSY ocean-type parken Updated
+	# geom_abline(slope = 0.556, intercept = 8.9811, colour = "black", linewidth = 1) + # SMAX stream-type parken Updated
+	# geom_abline(slope = 0.7117, intercept = 9.458, colour = "black", linetype = "dashed", linewidth = 1) + # SMAX ocean-type parken Updated
+	geom_abline(slope = , intercept = , colour = "black", linewidth = 1) + # SMAX stream-type parken et al. 2006
+	geom_abline(slope = , intercept = , colour = "black", linetype = "dashed", linewidth = 1) + # SMAX ocean-type parken et al. 2006
+
 	theme_classic() + 
 	theme(legend.position = "none") + 
 	theme(axis.text = element_text(size = 18), axis.title = element_text(size = 18)) +
@@ -1952,7 +2034,7 @@ logwaregSMAX <- ggplot(data = baselinescatter, aes(x = WAbaseshifted, y = log(SM
 	# scale_x_log10() +
 	# scale_y_log10() + 
 	labs(x = "Log Mean Centered Accessible Watershed Area", y = TeX("$log(S_{MAX})$ (Spawners at Max Recruitment)")) +
-	ggtitle("(A)")
+	ggtitle("(a)")
 # dev.off()
 
 # Processing
@@ -1981,18 +2063,22 @@ posteriorline$eSMAX2median <- apply(eSMAX2, 2, median)
 posteriorline$eSMAX2_025 <- apply(eSMAX2, 2, quantile, probs = c(0.025, 0.975))[1,]
 posteriorline$eSMAX2_975 <- apply(eSMAX2, 2, quantile, probs = c(0.025, 0.975))[2,]
 
-hdi_list1 <- apply(eSMAX1, 2, function(x) {
-  out <- hdi(x, credMass = 0.95)
-  c(lower = out[1], upper = out[2])
-})
-hdi_list2 <- apply(eSMAX2, 2, function(x) {
-  out <- hdi(x, credMass = 0.95)
-  c(lower = out[1], upper = out[2])
-})
-posteriorline$hdi_lo1 <- hdi_list1[1, ]
-posteriorline$hdi_hi1 <- hdi_list1[2, ]
-posteriorline$hdi_lo2 <- hdi_list2[1, ]
-posteriorline$hdi_hi2 <- hdi_list2[2, ]
+# Add Parken et al. 2006
+posteriorline$ParkenSMAXs <- exp(3.3 + 0.696 * posteriorline$logWAline)
+posteriorline$ParkenSMAXo <- exp(2.11 + 0.965 * posteriorline$logWAline)
+
+# hdi_list1 <- apply(eSMAX1, 2, function(x) {
+  # out <- hdi(x, credMass = 0.95)
+  # c(lower = out[1], upper = out[2])
+# })
+# hdi_list2 <- apply(eSMAX2, 2, function(x) {
+  # out <- hdi(x, credMass = 0.95)
+  # c(lower = out[1], upper = out[2])
+# })
+# posteriorline$hdi_lo1 <- hdi_list1[1, ]
+# posteriorline$hdi_hi1 <- hdi_list1[2, ]
+# posteriorline$hdi_lo2 <- hdi_list2[1, ]
+# posteriorline$hdi_hi2 <- hdi_list2[2, ]
 
 # baselinescatter <- baselinescatter[baselinescatter$WAlh == "ocean",]
 
@@ -2021,14 +2107,17 @@ waregSMAX <- ggplot(data = baselinescatter, aes(x = WAreal, y = SMAX, color = WA
 		# fill = "forestgreen", alpha = 0.2, inherit.aes = FALSE) + # HDPI
 	
 	geom_line(data = posteriorline, aes(x = exp(logWAline), y = eSMAX2median), 
-		color = "skyblue", linewidth = 1, inherit.aes = FALSE) + 
+		color = "skyblue", linewidth = 1, linetype = "dashed", inherit.aes = FALSE) + 
 	geom_ribbon(data = posteriorline, aes(x = exp(logWAline), ymin = eSMAX2_025, ymax = eSMAX2_975), 
 		fill = "skyblue", alpha = 0.3, inherit.aes = FALSE) +
 	# geom_ribbon(data = posteriorline, aes(x = exp(logWAline), ymin = hdi_lo2, ymax = hdi_hi2), 
 		# fill = "skyblue", alpha = 0.2, inherit.aes = FALSE) + # HDPI
 	
 	# Parken update line:
-	# ...
+	# geom_line(data = posteriorline, aes(x = exp(logWAline), y = ParkenSMAXs),
+		# color = "black", linewidth = 1, inherit.aes = FALSE) +
+	# geom_line(data = posteriorline, aes(x = exp(logWAline), y = ParkenSMAXo),
+		# color = "black", linewidth = 1, linetype = "dashed", inherit.aes = FALSE) +
 	
 	theme_classic() + 
 	theme(legend.position = "none") + 
@@ -2043,12 +2132,12 @@ waregSMAX <- ggplot(data = baselinescatter, aes(x = WAreal, y = SMAX, color = WA
 	scale_x_log10(labels = function(x) format(x, scientific = FALSE, trim = TRUE, big.mark = ",")) +
 	scale_y_log10(labels = function(x) format(x, scientific = FALSE, trim = TRUE, big.mark = ",")) + 
 	
-	labs(x = "Accessible Watershed Area", y = TeX("$S_{MAX}$ (Spawners at Max Recruitment)")) # +
-	# ggtitle("(B)")
+	labs(x = "Accessible Watershed Area", y = TeX("$S_{MAX}$ (Spawners at Max Recruitment)")) +
+	ggtitle("(e)")
 
 # ggsave("figure.png", width = 4, height = 3, dpi = 300) # REALLY IMPORTANT VISUAL
 # dev.off()
-grid.arrange(logwaregSMAX, waregSMAX, nrow = 1)
+grid.arrange(waregSMAX, waregSMAXparken, nrow = 1)
 
 
 
@@ -2094,7 +2183,7 @@ logwaregSREP <- ggplot(data = baselinescatter, aes(x = WAbaseshifted, y = log(SR
 		legend.title = element_text(size = 12, face = "bold"),
 		legend.text = element_text(size = 10)) +
 	labs(x = "Log Mean Centered Accessible Watershed Area", y = TeX("$log(S_{REP})$ (Spawners at Replacement)")) +
-	ggtitle("(A)")
+	ggtitle("(a)")
 
 eb01 <- dsrep$deripost_full$b0[,1]
 eb02 <- dsrep$deripost_full$b0[,2]
@@ -2118,6 +2207,12 @@ posteriorline$eSREP1_975 <- apply(eSREP1, 2, quantile, probs = c(0.025, 0.975))[
 posteriorline$eSREP2median <- apply(eSREP2, 2, median)
 posteriorline$eSREP2_025 <- apply(eSREP2, 2, quantile, probs = c(0.025, 0.975))[1,]
 posteriorline$eSREP2_975 <- apply(eSREP2, 2, quantile, probs = c(0.025, 0.975))[2,]
+
+posteriorline$ParkenSREPs <- exp(3.89 + 0.693 * posteriorline$logWAline)
+posteriorline$ParkenSREPo <- exp(3.52 + 0.878 * posteriorline$logWAline)
+
+posteriorline$LiermannSREPs <- exp(9.06814 + 0.67462 * (posteriorline$logWAline - dat$mean_logWA))
+posteriorline$LiermannSREPo <- exp((9.06814 + 0.83779) + ((0.67462 + 0.29302) * (posteriorline$logWAline - dat$mean_logWA)))
 
 waregSREP <- ggplot(data = baselinescatter, aes(x = WAreal, y = SREP, color = WAlh)) + # base observation scatter plot ???????????????????????????????
 	geom_point(alpha = 0.8, size = 3) + # colours, etc. for observation scatter plot
@@ -2144,9 +2239,49 @@ waregSREP <- ggplot(data = baselinescatter, aes(x = WAreal, y = SREP, color = WA
 	scale_x_log10(labels = function(x) format(x, scientific = FALSE, trim = TRUE, big.mark = ",")) +
 	scale_y_log10(labels = function(x) format(x, scientific = FALSE, trim = TRUE, big.mark = ",")) + 
 	labs(x = "Accessible Watershed Area", y = TeX("$S_{REP}$ (Spawners at Replacement)")) +
-	ggtitle("(B)")
+	ggtitle("(a)")
 
-grid.arrange(logwaregSREP, waregSREP, nrow = 1)
+waregSREPlines <- ggplot(data = baselinescatter, aes(x = WAreal, y = SREP, color = WAlh)) + # base observation scatter plot ???????????????????????????????
+	# geom_point(alpha = 0.8, size = 3) + # colours, etc. for observation scatter plot
+	# geom_errorbar(data = baselinescatter, aes(x = WAreal, y = SREP, ymin = SREP_LQ, ymax = SREP_UQ, color = WAlh)) +
+	scale_color_manual(name = "Life History", 
+		values = c('stream' = 'forestgreen', 'ocean' = 'skyblue'), 
+		labels = c('stream' = 'Stream Type', 'ocean' = 'Ocean Type'),
+		guide = guide_legend(override.aes = list(size = 3))) + # "none"
+	geom_line(data = posteriorline, aes(x = exp(logWAline), y = eSREP1median), 
+		color = "forestgreen", size = 1, inherit.aes = FALSE) + 
+	geom_ribbon(data = posteriorline, aes(x = exp(logWAline), ymin = eSREP1_025, ymax = eSREP1_975), 
+		fill = "forestgreen", alpha = 0.3, inherit.aes = FALSE) + 
+	geom_line(data = posteriorline, aes(x = exp(logWAline), y = eSREP2median), 
+		color = "skyblue", size = 1, inherit.aes = FALSE) + 
+	geom_ribbon(data = posteriorline, aes(x = exp(logWAline), ymin = eSREP2_025, ymax = eSREP2_975), 
+		fill = "skyblue", alpha = 0.3, inherit.aes = FALSE) +
+		
+		# Parken update line:
+	geom_line(data = posteriorline, aes(x = exp(logWAline), y = ParkenSREPs),
+		color = "black", linewidth = 1, inherit.aes = FALSE) +
+	geom_line(data = posteriorline, aes(x = exp(logWAline), y = ParkenSREPo),
+		color = "black", linewidth = 1, linetype = "dashed", inherit.aes = FALSE) +
+		
+		# Liermann update line:
+	geom_line(data = posteriorline, aes(x = exp(logWAline), y = LiermannSREPs),
+		color = "orange", linewidth = 1, inherit.aes = FALSE) +
+	geom_line(data = posteriorline, aes(x = exp(logWAline), y = LiermannSREPo),
+		color = "orange", linewidth = 1, linetype = "dashed", inherit.aes = FALSE) +
+	
+	theme_classic() + 
+	theme(legend.position = "none") + 
+	theme(axis.text = element_text(size = 18), axis.title = element_text(size = 18)) +
+	theme(legend.position = c(0.02, 0.98),  # x, y coordinates (0-1 scale)
+		legend.justification = c(0, 1),    # anchor at top-left of legend box
+		legend.title = element_text(size = 12, face = "bold"),
+		legend.text = element_text(size = 10)) +
+	scale_x_log10(labels = function(x) format(x, scientific = FALSE, trim = TRUE, big.mark = ",")) +
+	scale_y_log10(labels = function(x) format(x, scientific = FALSE, trim = TRUE, big.mark = ",")) + 
+	labs(x = "Accessible Watershed Area", y = TeX("$S_{REP}$ (Spawners at Replacement)")) +
+	ggtitle("(b)")
+
+grid.arrange(waregSREP, waregSREPlines, nrow = 1)
 
 
 

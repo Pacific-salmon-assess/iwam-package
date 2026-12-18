@@ -394,7 +394,7 @@ set.seed(1) ; fitstan <- tmbstan(obj, iter = 5000, warmup = 2500, # default iter
 	# else {save(fitstan, file = "fitstan.RData")}
 
 # Acquire outputs of MCMC ####
-derived_obj <- derived_post(fitstan, model = 'SREP'); beep(2)
+derived_obj <- derived_post(fitstan, model = 'SREP', hdi = FALSE); beep(2)
 	# add stocknames - see extra code from _Plots.R
 dsrep <- derived_obj
 dsreps <- derived_obj$deripost_summary

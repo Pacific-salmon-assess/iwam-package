@@ -21,6 +21,7 @@ here::i_am("R/LambertWs.R") # For non-RStudio functionality
 source(here::here("R/LambertWs.R")) # Lambert W function
 source(here::here("R/IWAM_HelperFunctions.R")) # For bootstrapping
 source(here::here("R/derived_post.R")) # For posterior extraction
+source(here::here("R/claude_fitdiags.R")) # Model convergence/model fit diagnostics compiled by Claude from TechReportExtFigures.qmd
 
 options(scipen = 999)
 
@@ -39,17 +40,23 @@ LambertW0 <- ADjoint(
 
 
 # Raw data read-in ####
-WAin <- c("DataIn/Parken_evalstocks.csv")
+WAin <- c("DataIn/UpperSoGChinook_FSAR/UpperSoGChinook_iter1.csv")
 	# c("DataIn/WCVIStocks.csv") or  
 	# c("DataIn/Parken_evalstocks.csv") or 
 	# c("DataIn/Ordered_backcalculated_noagg.csv")
 	# c("DataIn/UpperSoGChinook.csv")
 	# c("DataIn/SRinput_ParkenNov2026_predictioninput.csv")
+	# c("DataIn/SEPChinook_WA.csv")
 
 # Data Manipulations ####
-srdatwna <- read.csv(here::here("DataIn/SRinputfile.csv")) 
+srdatwna <- read.csv(here::here("DataIn/SRinputfile_Update.csv")) 
+	# "DataIn/SRinputfile_ParkenUpdate.csv":
+		# New populations: Lower Shuswap and Nicola
+		# Updates to Harrison and SEAK populations
+		# Note: Unuk first 4 years not updated but left in
 	# Consider _TK **** as alternative with longer dataset
-WAbase <- read.csv(here::here("DataIn/WatershedArea.csv"))
+WAbase <- read.csv(here::here("DataIn/WatershedArea_Update.csv"))
+	# "DataIn/WatershedArea_ParkenUpdate.csv" - does not include latitudes for new populations: Nicola and L Shuswap
 WAin <- read.csv(here::here(WAin))
 
 # Create a simulation test set for WAin
@@ -70,7 +77,7 @@ srdatwna <- srdatwna %>%
 
 # Remove years with NAs and renumber.
 srdat <- srdatwna %>% 
-	filter(Rec != "NA") %>%
+	filter(Rec != "NA") %>% # NA's in Recruitment, None in Spawners
 	filter( !(Name == "Cowichan" & (Yr < 1985 | Yr == 1986 | Yr == 1987))) %>%
 	group_by(Name, Stocknumber, Stream) %>%
 	arrange(Yr) %>%
@@ -123,6 +130,9 @@ stk = srdat$Stocknumber + 1
 
 lhdiston <- T # T = LH Specific
 bias.cor <- F # T = subtract bias correction terms from expontiated mean terms
+
+sdprior <- "unif" # "unif", "halfnorm", or "halfcauchy"
+# stopifnot(sdprior %in% c("unif", "halfnorm", "halfcauchy"))
 
 # Please note all references to alpha are defined explicitly on the log-scale e.g. alpha = log(alpha)
 par <- list(b0 = c(10, 0), # Initial values for WA regression intercepts
@@ -194,14 +204,15 @@ f_smax <- function(par){
   nll <- nll - sum(dnorm(Alpha0, 0.6, sd = 0.45, log = TRUE)) # Prior (rM) in Liermann et al. (2010)
   if(lhdiston) nll <- nll - sum(dnorm(Alpha02, 0, sd = 31.6, log = TRUE)) # Prior (rD) in Liermann et al. (2010)
   
-  ## Second level of hierarchy - Ricker parameters:
-  for (i in 1:N_Stk){
-	# IWAM EQUATION(S): 5 (8), and 10 (11) @@
-	  # Explanation: Eq. 5 is the population level log productivity, with Uniform prior (8) for standard deviation.
-	  # Eq. 10 is the random effect term accounting for process error, with a Uniform prior (11) for standard deviation.
-    nll <- nll - dnorm(logSMAX_re[i], 0, sd = 1, log = TRUE)
-	nll <- nll - dnorm(Alpha_re[i], 0, sd = 1, log = TRUE)
-	
+  # Half-normal and half-cauchy/student-t priors on logSMAX_sd and Alpha_sd
+  if (sdprior == "halfnorm") {
+    nll <- nll - dnorm(logSMAX_sd, 0, sd = 1, log = TRUE)
+    nll <- nll - dnorm(Alpha_sd, 0, sd = 1, log = TRUE)
+  }
+  if (sdprior == "halfcauchy") {
+    nll <- nll - dt(logSMAX_sd, df = 1, log = TRUE)
+    nll <- nll - dt(Alpha_sd, df = 1, log = TRUE)
+  }
 	# Half-normal Prior - ADD IF STATEMENTS @@@@
 	# nll <- nll - dnorm(logSMAX_sd, 0, sd = 1, log = TRUE) 
 	# nll <- nll - dnorm(Alpha_sd, 0, sd = 1, log = TRUE)
@@ -209,6 +220,14 @@ f_smax <- function(par){
 		# Where: half-Cauchy distribution is a special case of the half-t distribution with df=1 degrees of freedom
 	# nll <- nll - dt(logSMAX_sd, df = 1, log = TRUE)
 	# nll <- nll - dt(Alpha_sd, df = 1, log = TRUE)
+  
+  ## Second level of hierarchy - Ricker parameters:
+  for (i in 1:N_Stk){
+	# IWAM EQUATION(S): 5 (8), and 10 (11) @@
+	  # Explanation: Eq. 5 is the population level log productivity, with Uniform prior (8) for standard deviation.
+	  # Eq. 10 is the random effect term accounting for process error, with a Uniform prior (11) for standard deviation.
+    nll <- nll - dnorm(logSMAX_re[i], 0, sd = 1, log = TRUE)
+	nll <- nll - dnorm(Alpha_re[i], 0, sd = 1, log = TRUE)
 
 	# cov_par <- corxy*logSMAX_sd*Alpha_sd
 	# Sig_RE = cbind(c(logSMAX_sd^2, cov_par), c(cov_par, Alpha_sd^2)) # or do it without correlation to test same results, where corr_par = 0
@@ -359,11 +378,15 @@ obj <- RTMB::MakeADFun(f_smax, par,
 upper <- numeric(length(obj$par)) + Inf
 lower <- numeric(length(obj$par)) + -Inf
 lower[names(obj$par) == "tauobs"] <- 0
-upper[names(obj$par) == "logSMAX_sd"] <- 100 # Turn off for half dists. 
-lower[names(obj$par) == "logSMAX_sd"] <- 0 
-upper[names(obj$par) == "Alpha_sd"] <- 100 # Turn off for half dists.
-lower[names(obj$par) == "Alpha_sd"] <- 0
+# upper[names(obj$par) == "logSMAX_sd"] <- 100 # Turn off for half dists. 
+# lower[names(obj$par) == "logSMAX_sd"] <- 0 
+# upper[names(obj$par) == "Alpha_sd"] <- 100 # Turn off for half dists.
+# lower[names(obj$par) == "Alpha_sd"] <- 0
 
+if (sdprior == "unif") upper[names(obj$par) == "logSMAX_sd"] <- 100   # line 368
+lower[names(obj$par) == "logSMAX_sd"] <- 0                            # line 369, unchanged
+if (sdprior == "unif") upper[names(obj$par) == "Alpha_sd"] <- 100     # line 370
+lower[names(obj$par) == "Alpha_sd"] <- 0  
 
 
 # RANDOM INIT - MATCHING PRIORS ####
@@ -408,10 +431,13 @@ set.seed(1) ; fitstan <- tmbstan(obj, iter = 5000, warmup = 2500, # default iter
 # Save stan fit object
 # if(dat$prioronly == 1) {save(fitstan, file = "fitstan_prioronly.RData")} else 
 	# {save(fitstan, file = "fitstan.RData")}
+# save_hyper_draws(fitstan, here::here("DataOut/hyp_halfcauchy.rds"))
+# compare_posteriors(list(unif = here::here("DataOut/hyp_unif.rds"), halfnorm = here::here("DataOut/hyp_halfnorm.rds"), 
+					# halfcauchy = here::here("DataOut/hyp_halfcauchy.rds")), base = "unif")
 
 # Acquire outputs of MCMC ####
-derived_obj <- derived_post(fitstan, model = 'SMAX'); beep(2)
-	# add stocknames - see extra code from _Plots.R
+derived_obj <- derived_post(fitstan, model = 'SMAX', hdi = FALSE); beep(2) # add stocknames - see extra code from _Plots.R
+# check_fit(fitstan, derived_obj, dat)
 dsmax <- derived_obj
 dsmaxs <- derived_obj$deripost_summary
 dsmaxf <- derived_obj$deripost_full
@@ -419,14 +445,24 @@ fitsmax <- fitstan
 
 # outpp <- data.frame(
 	# Stock = WAin$Stock, WA = WAin$WA, lh = WAin$lh,
-	# SREP_median = dsmaxs$SREP_pp$Median, SREP_mean = dsmaxs$SREP_pp$Mean, SREP_lwr5 = dsmaxs$SREP_pp$LQ_5, SREP_upr95 = dsmaxs$SREP_pp$UQ_95, 
-	# SMSY_median = dsmaxs$SMSY_pp$Median, SMSY_mean = dsmaxs$SMSY_pp$Mean, SMSY_lwr5 = dsmaxs$SMSY_pp$LQ_5, SMSY_upr95 = dsmaxs$SMSY_pp$UQ_95,
-	# SGEN_median = dsmaxs$SGEN_pp$Median, SGEN_mean = dsmaxs$SGEN_pp$Mean, SGEN_lwr5 = dsmaxs$SGEN_pp$LQ_5, SGEN_upr95 = dsmaxs$SGEN_pp$UQ_95,
-	# logSMAX_median = dsmaxs$logSMAX_tar_pp$Median, logSMAX_mean = dsmaxs$logSMAX_tar_pp$Mean, SMAX_lwr025 = dsmaxs$logSMAX_tar_pp$LQ_025, SMAX_upr975 = dsmaxs$logSMAX_tar_pp$UQ_975
+	# SREP_median = dsmaxs$SREP_pp$Median, SREP_mean = dsmaxs$SREP_pp$Mean, 
+	# SREP_lwr025 = dsmaxs$SREP_pp$LQ_025, SREP_upr975 = dsmaxs$SREP_pp$UQ_975, 
+	# SREP_hdilwr = dsmaxs$SREP_pp$hdi_lwr, SREP_hdiupr = dsmaxs$SREP_pp$hdi_upr,
+	
+	# SMSY_median = dsmaxs$SMSY_pp$Median, SMSY_mean = dsmaxs$SMSY_pp$Mean, 
+	# SMSY_lwr025 = dsmaxs$SMSY_pp$LQ_025, SMSY_upr975 = dsmaxs$SMSY_pp$UQ_975,
+	# SMSY_hdilwr = dsmaxs$SMSY_pp$hdi_lwr, SMSY_hdiupr = dsmaxs$SMSY_pp$hdi_upr,
+	
+	# SGEN_median = dsmaxs$SGEN_pp$Median, SGEN_mean = dsmaxs$SGEN_pp$Mean, 
+	# SGEN_lwr025 = dsmaxs$SGEN_pp$LQ_025, SGEN_upr975 = dsmaxs$SGEN_pp$UQ_975,
+	# SGEN_hdilwr = dsmaxs$SGEN_pp$hdi_lwr, SGEN_hdiupr = dsmaxs$SGEN_pp$hdi_upr,
+	
+	# SMAX_median = dsmaxs$logSMAX_tar_pp$Median, SMAX_mean = dsmaxs$logSMAX_tar_pp$Mean, 
+	# SMAX_lwr025 = dsmaxs$logSMAX_tar_pp$LQ_025, SMAX_upr975 = dsmaxs$logSMAX_tar_pp$UQ_975,
+	# SMAX_hdilwr = dsmaxs$SMAX_tar_pp$hdi_lwr, SMAX_hdiupr = dsmaxs$SMAX_tar_pp$hdi_upr
 # )
-
 # outpp <- outpp %>% mutate(across(where(is.numeric), round))
-# outname <- paste("DataOut/", "UpperSoGChinook", "_posteriorpredictive_Sept25_iter1.csv", sep = "")
+# outname <- paste("DataOut/", "UpperSoGChinook", "_posteriorpredictive_Dec17_iter1.csv", sep = "")
 # write.csv(outpp, here::here(outname), row.names = FALSE)
 
 
@@ -434,7 +470,6 @@ fitsmax <- fitstan
 source(here::here("R/simalpha_SMAX.r"))
 BS.smax <- simalpha(bsiters = 20000, 
 			newalpha = c(1, 0.3),
-			# prior_rho = c(-0.4),
 			WAinname = c("DataIn/WCVIStocks.csv")); beep(2)
 # c("DataIn/WCVIStocks.csv") or c("DataIn/Parken_evalstocks.csv") or c("DataIn/Nanaimo_test.csv") or c("DataIn/UpperSoGChinook.csv")
 

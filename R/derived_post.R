@@ -4,11 +4,12 @@
 library(RTMB)
 library(MCMCglmm) # For posterior.mode()
 library(beepr)
-library(HDInterval) # High density interval for posteriors with skew/multimodality
+# library(HDInterval) # High density interval for posteriors with skew/multimodality
+library(hdiAnalysis)
 
 options(scipen = 999)
 
-derived_post <- function(x, model) {
+derived_post <- function(x, model, hdi = FALSE) {
 	post <- as.matrix(x)
 	
 	# MATRIX EXTRACTION of full samples
@@ -144,27 +145,52 @@ derived_post <- function(x, model) {
 			Median = numeric(n_cols[2,k]),
 			PosteriorMode = numeric(n_cols[2,k]),
 			LQ_025 = numeric(n_cols[2,k]),
-			UQ_975 = numeric(n_cols[2,k])
+			UQ_975 = numeric(n_cols[2,k]),
+			hdi_lwr = numeric(n_cols[2,k]),
+			hdi_upr = numeric(n_cols[2,k])
 		)
 	})
-  
+	
 	names(dataframes) <- names(matrices)
-  
-	for (i in 1:n_matrices) {
-		hdi_list <- apply(matrices[[i]], 2, function(x) hdi(x, credMass = 0.9)) # 0.9 = 90% HDI
+	
+	for (i in 1:n_matrices) {		
 		dataframes[[i]]$Stock <- c(1:ncol(matrices[[i]]))
 		dataframes[[i]]$Mean <- apply(matrices[[i]], 2 , mean)
 		dataframes[[i]]$Median <- apply(matrices[[i]], 2 , median)
-		dataframes[[i]]$PosteriorMode <- apply(matrices[[i]], 2, 
-			function(col) {posterior.mode(as.mcmc(col))}) 
-		dataframes[[i]]$LQ_025 <- apply(matrices[[i]], 2, quantile, probs = c(0.025, 0.975))[1,] # 0.05
-		dataframes[[i]]$UQ_975 <- apply(matrices[[i]], 2, quantile, probs = c(0.025, 0.975))[2,] # 0.95
+		dataframes[[i]]$PosteriorMode <- apply(matrices[[i]], 2, function(col) {posterior.mode(as.mcmc(col))})
+		quantiles <- apply(matrices[[i]], 2, quantile, probs = c(0.025, 0.975)) # only once
+		dataframes[[i]]$LQ_025 <- quantiles[1,] # 0.025
+		dataframes[[i]]$UQ_975 <- quantiles[2,] # 0.975
+		
 		# Consider adding HDPI intervals here
 			# Using and apply function with hdi(x, credMass = 0.89)
+		# hdi_list <- apply(matrices[[i]], 2, function(x) hdi(x, credMass = 0.9)) # 0.9 = 90% HDI
 		# dataframes[[i]]$HDIlwr <- sapply(hdi_list, `[`, 1) # lower bound
-		# dataframes[[i]]#HDIupr <- sapply(hdi_list, `[`, 2) # upper bound
+		# dataframes[[i]]$HDIupr <- sapply(hdi_list, `[`, 2) # upper bound
 	}
-
+	
+	# HDI hdi library by Andrew Edwards
+	if (dat$prioronly == 0 & hdi == TRUE) {
+		pb <- txtProgressBar(min = 0, max = n_rows, style = 3, title = "HDI")
+		start_time <- Sys.time()
+		
+		for (i in 1:n_matrices) {
+			hdi_vec <- apply(matrices[[i]], 2, function(x) create_intervals(x))
+			dataframes[[i]]$hdi_lwr <- sapply(hdi_vec, function(x) x$intervals$hdi_lower) # test$intervals$hdi_lower from create_intervals()
+			dataframes[[i]]$hdi_upr <- sapply(hdi_vec, function(x) x$intervals$hdi_upper) # test$intervals$hdi_lower
+			
+			setTxtProgressBar(pb, i)
+			current_time <- Sys.time()
+			elapsed_time <- difftime(current_time, start_time, units = "secs")
+			cat(sprintf("\rElapsed time: %s seconds", round(as.numeric(elapsed_time), 2)))
+		}
+		
+		close(pb)
+		end_time <- Sys.time()
+		total_elapsed_time <- end_time - start_time
+		cat("\nTotal time taken:", total_elapsed_time, "\n")
+	}
+	
 	return(list(deripost_summary = dataframes, # consider derivpostsum and derivpostfull or just dpostsum and dpostfull
             deripost_full = matrices)
 	)
